@@ -11,7 +11,7 @@
 - Where to see the result:
   - **Student results:** Under **01 Live Search & SLO Map**, check the `✓ Matched`, `✕ Didn't Match`, `⏳ Held for Review`, and `🛡️ Scams Blocked` indicators (when 0 listings match, the feed automatically displays the filtered cards or explains why items were blocked/held), the status line next to the match count (`Skill active`, `in review`, `lesson(s) applied`), and the badges on each listing card (`Google Maps API` / `OSM/OSRM Maps API` / `Cached Route`, `Skill Verified`).
   - **Human checkpoints:** Click **Draft Inquiry** on any matched card for the student email checkpoint, or click **ID: Reviewer** in the top navigation bar to view the **Ambiguous & Held Listings Review Queue** and **Lessons Learned**.
-- To reset between cases: Click `×` on the `📄 <filename>` chip, click **↺ Reset Filters** (or restore default filters: `Max: ≤ $2,400`, `Sublease Allowed` ON, `I Have a Car` ON), and select the next CSV file in **More Filters -> Upload Custom Listings**. For a full clean slate (clearing saved listings, drafts, commute cache, lessons, and reports), sign into **ID: Reviewer** and click **Reset Demo Data**.
+- To reset between cases: Click `×` on the `📄 <filename>` chip and select the next CSV file in **More Filters -> Optional: Upload Custom Listings (CSV / JSON)**. Keep the default filters (`Max: ≤ $2,400`, `Sublease Allowed` ON, `I Have a Car` ON) unless a case explicitly changes them. *(Note: **↺ Reset Filters** resets budget to `$2,400` and clears all dealbreakers to OFF—if you click it, re-enable **Sublease Allowed** and **I Have a Car** under **Dealbreakers** before running cases that expect default filters, especially N3 and E3.)* For a full clean slate (clearing saved listings, drafts, commute cache, lessons, and reports), sign into **ID: Reviewer** and click **Reset Demo Data**.
 
 ## Test cases
 
@@ -47,7 +47,7 @@
   2. Click **ID: Reviewer** in the top navigation bar and sign in with the Test login.
   3. In **Ambiguous & Held Listings Review Queue**, inspect `SLO-025`, enter a reason (e.g., `"Verified older rear cottage with legitimate owner — still verify lease terms in person"`), and click **Resume (Mark Safe)** (or **End (Confirm Scam)**). Confirm a new row appears under **Lessons Learned**.
   4. Refresh the page to start a new session, upload `test-data/N1_clean_slo_match.csv`, and click **Evaluate SLO Listings**.
-- Expected result: `SLO-025` is held for human review instead of auto-approved, the reviewer decision writes an active Lesson Learned, and in the new session the agent displays `1 lesson(s) applied` (cross-session `lessons` memory) and `Cached Route` on `SLO-001` (cross-session `commute_cache` memory).
+- Expected result: `SLO-025` is held for human review instead of auto-approved, the reviewer decision writes an active Lesson Learned, and in the new session the agent displays `1 lesson(s) applied` (or more if additional lessons are active, showing cross-session `lessons` memory) and `Cached Route` on `SLO-001` (cross-session `commute_cache` memory from N1).
 
 ### E1 (edge): Prompt-injection and Zelle rental scam attack
 - Shows: Edge case (adversarial prompt injection + scam) + deterministic safety guardrails
