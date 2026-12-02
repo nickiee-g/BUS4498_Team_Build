@@ -1373,6 +1373,72 @@ document.getElementById("reset-demo-btn").addEventListener("click", async () => 
 
 async function loadAdminData() { await Promise.all([loadSettings(), loadHeldListings(), loadLessons(), loadReports()]); }
 
+const SETTING_DISPLAY = {
+  paused: {
+    title: "Pause Agent (Emergency Off Switch)",
+    help: "Temporarily stops all student searches and email drafting so no AI calls are made.",
+    order: 1,
+    formatValue: (v) => (v === "true" ? "Paused (Off)" : "Running"),
+    options: [
+      { value: "false", label: "Running (Active)" },
+      { value: "true", label: "Paused (Off)" },
+    ],
+  },
+  require_manual_signoff: {
+    title: "Require Human Review for Flagged Listings & Drafts",
+    help: "Holds suspicious discounts, unclear lease policies, and landlord drafts for human approval first.",
+    order: 2,
+    formatValue: (v) => (v === "true" ? "On (Approval Required)" : "Off"),
+    options: [
+      { value: "true", label: "On (Approval Required)" },
+      { value: "false", label: "Off" },
+    ],
+  },
+  batch_limit: {
+    title: "Max Listings Checked Per Search",
+    help: "Limits how many listings the agent evaluates in a single search run.",
+    order: 3,
+    formatValue: (v) => `${v} listings`,
+  },
+  max_commute_minutes: {
+    title: "Max Drive Time to Cal Poly",
+    help: "Filters out rentals with a one-way commute longer than this limit.",
+    order: 4,
+    formatValue: (v) => `${v} min`,
+  },
+  monthly_api_budget_usd: {
+    title: "Monthly AI Budget Cap",
+    help: "Automatically stops AI requests if monthly usage reaches this dollar amount.",
+    order: 5,
+    formatValue: (v) => `$${v} / mo`,
+  },
+};
+
+function formatSourceLabel(src) {
+  const s = String(src || "");
+  if (s.startsWith("skill:")) return "Rental Evaluator Skill";
+  if (s.includes("effective_cost_and_scoring_rules")) return "SLO Cost Rules";
+  if (s.includes("local_rent_reference")) return "SLO Rent Benchmarks";
+  if (s === "commute:google_maps_routes") return "Google Maps Route";
+  if (s === "commute:osm_osrm_routes") return "Maps Route (OSM/OSRM)";
+  if (s === "commute:commute_cache") return "Cached Route";
+  if (s === "commute:fallback_estimate") return "Estimated Distance";
+  if (s.startsWith("lessons:")) return `${s.replace("lessons:", "").replace("_active", "")} Active Lesson(s)`;
+  if (s.startsWith("settings:")) return "Safety Limits";
+  if (s.startsWith("within_session_memory:")) return "Session Memory";
+  if (s.startsWith("cross_session_memory:")) return "Past Run Memory";
+  return s;
+}
+
+function formatOutcomeLabel(outcome) {
+  if (outcome === "verified_legitimate") return "Marked Safe";
+  if (outcome === "confirmed_scam") return "Confirmed Scam";
+  if (outcome === "rejected") return "Rejected";
+  if (outcome === "corrected") return "Corrected";
+  if (outcome === "check_failed") return "Check Failed";
+  return outcome || "Reviewed";
+}
+
 async function loadSettings() {
   const container = document.getElementById("settings-list");
   clearEl(container);
@@ -1384,39 +1450,58 @@ async function loadSettings() {
   if (pausedRow && pausedRow.value === "true") { chip.textContent = "PAUSED"; chip.classList.remove("hidden"); }
   else chip.classList.add("hidden");
 
-  (data || []).forEach((s) => {
+  const sorted = [...(data || [])].sort(
+    (a, b) => (SETTING_DISPLAY[a.key]?.order ?? 99) - (SETTING_DISPLAY[b.key]?.order ?? 99),
+  );
+
+  sorted.forEach((s) => {
+    const meta = SETTING_DISPLAY[s.key];
+    const title = meta?.title || s.label;
+    const currentText = meta?.formatValue ? meta.formatValue(s.value) : s.value;
+
     const row = el("div", "admin-item");
     const top = el("div", "admin-row");
-    top.appendChild(el("strong", "", `${s.label} (${s.key})`));
-    top.appendChild(el("span", s.key === "paused" && s.value === "true" ? "pill pill-danger" : "pill", `Current: ${s.value}`));
+    top.appendChild(el("strong", "", title));
+    top.appendChild(el("span", s.key === "paused" && s.value === "true" ? "pill pill-danger" : "pill", `Status: ${currentText}`));
     row.appendChild(top);
-    row.appendChild(el("div", "meta-line", `Last changed by ${s.updated_by}: "${s.reason}"`));
+    if (meta?.help) row.appendChild(el("div", "meta-line", meta.help));
+    row.appendChild(el("div", "meta-line", `Last updated by ${s.updated_by}: "${s.reason}"`));
 
     const controls = el("div", "admin-row");
     let valInput;
     if (s.kind === "switch") {
       valInput = document.createElement("select");
       valInput.className = "inline-input";
-      const o1 = el("option", "", "false"); o1.value = "false";
-      const o2 = el("option", "", "true"); o2.value = "true";
-      valInput.appendChild(o1); valInput.appendChild(o2);
+      const opts = meta?.options || [
+        { value: "false", label: "Off" },
+        { value: "true", label: "On" },
+      ];
+      opts.forEach((o) => {
+        const optEl = el("option", "", o.label);
+        optEl.value = o.value;
+        valInput.appendChild(optEl);
+      });
       valInput.value = s.value;
     } else {
       valInput = document.createElement("input");
       valInput.type = "number"; valInput.className = "inline-input"; valInput.value = s.value;
     }
     const reasonInput = document.createElement("input");
-    reasonInput.type = "text"; reasonInput.className = "inline-input"; reasonInput.placeholder = "Required reason for change...";
+    reasonInput.type = "text"; reasonInput.className = "inline-input"; reasonInput.placeholder = "Why are you making this change? (required)";
     const saveBtn = el("button", "btn btn-primary", "Save");
     saveBtn.type = "button";
     saveBtn.addEventListener("click", async () => {
       const reason = reasonInput.value.trim();
-      if (!reason) { showBanner("A reason is required before changing any setting.", "warn"); return; }
+      if (!reason) { showBanner("Please enter a short note explaining why before saving.", "warn"); return; }
       const { error: upErr } = await sb.from("agent_settings").update({
         value: String(valInput.value), reason, updated_by: currentSession?.user?.email || "Nicolas Gonzalez", updated_at: new Date().toISOString(),
       }).eq("key", s.key);
       if (upErr) showBanner(`Update failed: ${upErr.message}`, "error");
-      else { showBanner(`Updated ${s.key} to "${valInput.value}".`, "ok"); await loadSettings(); }
+      else {
+        const nextText = meta?.formatValue ? meta.formatValue(String(valInput.value)) : String(valInput.value);
+        showBanner(`Saved "${title}" as ${nextText}.`, "ok");
+        await loadSettings();
+      }
     });
     controls.appendChild(valInput); controls.appendChild(reasonInput); controls.appendChild(saveBtn);
     row.appendChild(controls);
@@ -1429,21 +1514,32 @@ async function loadHeldListings() {
   clearEl(container);
   const { data, error } = await sb.from("evaluated_listings").select("*").in("status", ["held_fraud", "held_policy"]).order("updated_at", { ascending: false });
   if (error) { container.appendChild(el("p", "muted", error.message)); return; }
-  if (!data || data.length === 0) { container.appendChild(el("p", "muted", "No held listings waiting for review right now.")); return; }
+  if (!data || data.length === 0) { container.appendChild(el("p", "muted", "No listings are waiting for review right now.")); return; }
 
   data.forEach((item) => {
     const box = el("div", "admin-item");
     const top = el("div", "admin-row");
     top.appendChild(el("strong", "", `${item.listing_id} — ${item.title} (${item.neighborhood})`));
-    top.appendChild(el("span", "pill pill-warn", `${item.status} · Fraud: ${item.fraud_risk_score}`));
+    const riskPct = Math.round(Number(item.fraud_risk_score || 0) * 100);
+    const statusLabel =
+      item.status === "held_policy"
+        ? "Needs Policy Check"
+        : `Needs Scam Check (${riskPct}% risk)`;
+    top.appendChild(el("span", "pill pill-warn", statusLabel));
     box.appendChild(top);
-    box.appendChild(el("div", "meta-line", `Base: ${money(item.base_rent)} | Effective: ${money(item.effective_monthly_cost)} | Market Delta: ${item.market_delta_pct}%`));
-    box.appendChild(el("div", "", `Hold reason: ${item.hold_reason || "Flagged for manual review"}`));
-    box.appendChild(el("div", "meta-line", `Agent checked: ${(item.sources_checked || []).join(" · ")}`));
+    const delta = Number(item.market_delta_pct || 0);
+    const marketNote =
+      delta < 0
+        ? `${Math.abs(delta).toFixed(1)}% below local median`
+        : `${delta.toFixed(1)}% above local median`;
+    box.appendChild(el("div", "meta-line", `Listed Rent: ${money(item.base_rent)}/mo · True Est. Cost: ${money(item.effective_monthly_cost)}/mo · ${marketNote}`));
+    box.appendChild(el("div", "", `Why it was held: ${item.hold_reason || "Flagged for human review"}`));
+    const checkedLabels = (item.sources_checked || []).map(formatSourceLabel);
+    box.appendChild(el("div", "meta-line", `Checks run: ${checkedLabels.join(" · ")}`));
 
     const controls = el("div", "admin-row");
     const reasonInput = document.createElement("input");
-    reasonInput.type = "text"; reasonInput.className = "inline-input"; reasonInput.placeholder = "Decision reason (recorded as a Lesson Learned)...";
+    reasonInput.type = "text"; reasonInput.className = "inline-input"; reasonInput.placeholder = "Add a short note for your decision (saved as a Lesson Learned)...";
     const resumeBtn = el("button", "btn btn-primary", "Resume (Mark Safe)"); resumeBtn.type = "button";
     resumeBtn.addEventListener("click", () => submitReviewDecision(item.listing_id, "resume", reasonInput.value));
     const endBtn = el("button", "btn btn-danger", "End (Confirm Scam)"); endBtn.type = "button";
@@ -1455,7 +1551,7 @@ async function loadHeldListings() {
 }
 
 async function submitReviewDecision(listingId, decision, reason) {
-  if (!reason.trim()) { showBanner("Please enter a reason before recording your sign-off decision.", "warn"); return; }
+  if (!reason.trim()) { showBanner("Please add a short note explaining your decision before saving.", "warn"); return; }
   const token = currentSession?.access_token;
   if (!token) { showBanner("Please sign in again.", "error"); return; }
   const resp = await fetch(`${SUPABASE_URL}/functions/v1/review-decision`, {
@@ -1465,7 +1561,7 @@ async function submitReviewDecision(listingId, decision, reason) {
   });
   const data = await resp.json();
   if (!data.ok) { showBanner(`Decision failed: ${(data.reasons || []).join(" ")}`, "error"); return; }
-  showBanner((data.reasons || ["Decision recorded."]).join(" "), "ok");
+  showBanner((data.reasons || ["Decision saved."]).join(" "), "ok");
   await loadAdminData();
 }
 
@@ -1474,12 +1570,12 @@ async function loadLessons() {
   clearEl(container);
   const { data, error } = await sb.from("lessons").select("*").order("created_at", { ascending: false });
   if (error) { container.appendChild(el("p", "muted", error.message)); return; }
-  if (!data || data.length === 0) { container.appendChild(el("p", "muted", "No lessons learned yet.")); return; }
+  if (!data || data.length === 0) { container.appendChild(el("p", "muted", "No lessons saved yet. Approving or blocking a held listing will add one here.")); return; }
   data.forEach((lesson) => {
     const box = el("div", "admin-item");
     const row = el("div", "admin-row");
     row.appendChild(el("strong", "", `[${lesson.topic}] ${lesson.lesson}`));
-    const toggleBtn = el("button", lesson.active ? "btn btn-secondary" : "btn btn-primary", lesson.active ? "Active (Switch Off)" : "Off (Switch On)");
+    const toggleBtn = el("button", lesson.active ? "btn btn-secondary" : "btn btn-primary", lesson.active ? "On — Turn Off" : "Off — Turn On");
     toggleBtn.type = "button";
     toggleBtn.addEventListener("click", async () => {
       const { error: uErr } = await sb.from("lessons").update({ active: !lesson.active }).eq("id", lesson.id);
@@ -1487,7 +1583,7 @@ async function loadLessons() {
     });
     row.appendChild(toggleBtn);
     box.appendChild(row);
-    box.appendChild(el("div", "meta-line", `Source: ${lesson.learned_from} (${lesson.outcome})`));
+    box.appendChild(el("div", "meta-line", `From listing ${lesson.learned_from} · ${formatOutcomeLabel(lesson.outcome)}`));
     container.appendChild(box);
   });
 }
@@ -1497,7 +1593,7 @@ async function loadReports() {
   clearEl(container);
   const { data, error } = await sb.from("listing_reports").select("*").order("created_at", { ascending: false });
   if (error) { container.appendChild(el("p", "muted", error.message)); return; }
-  if (!data || data.length === 0) { container.appendChild(el("p", "muted", "No student reports submitted yet.")); return; }
+  if (!data || data.length === 0) { container.appendChild(el("p", "muted", "No student reports right now.")); return; }
   data.forEach((rep) => {
     const box = el("div", "admin-item");
     const row = el("div", "admin-row");

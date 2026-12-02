@@ -540,9 +540,9 @@
       </div>
 
       <div id="admin-login-card" class="admin-card narrow-card">
-        <h2>Reviewer Access Sign-In</h2>
+        <h2>Reviewer Sign-In</h2>
         <p class="muted">
-          Only signed-in reviewers (Nicolas Gonzalez) can view flagged fraud audits, decide held listings, toggle lessons, or change system limits.
+          Sign in to review flagged listings, manage Lessons Learned, or adjust safety limits.
         </p>
         <form id="login-form" class="stack">
           <label class="mini-field">
@@ -564,32 +564,33 @@
             <p id="admin-user-label" class="muted"></p>
           </div>
           <div class="btn-row">
-            <button id="refresh-admin-btn" type="button" class="btn btn-secondary">Refresh All</button>
+            <button id="refresh-admin-btn" type="button" class="btn btn-secondary">Refresh</button>
             <button id="reset-demo-btn" type="button" class="btn btn-secondary" title="Clear saved listings, drafts, commute cache, lessons, and reports for a fresh demo">Reset Demo Data</button>
             <button id="logout-btn" type="button" class="btn btn-danger">Sign Out</button>
           </div>
         </div>
 
         <div class="admin-card">
-          <h3>Permissions, Limits &amp; Off Switch</h3>
-          <p class="muted">Every change requires a reason and takes effect immediately. Setting <strong>Agent Paused</strong> to <code>true</code> halts all AI calls.</p>
+          <h3>Agent Controls &amp; Safety Limits</h3>
+          <p class="muted">Every change needs a short note explaining why and takes effect right away. Turning <strong>Pause Agent</strong> on stops all AI searches immediately.</p>
           <div id="settings-list" class="stack"></div>
         </div>
 
         <div class="admin-card">
           <h3>Ambiguous &amp; Held Listings Review Queue</h3>
-          <p class="muted">Click <strong>Resume (Mark Safe)</strong> or <strong>End (Confirm Scam)</strong> with a reason. Every decision automatically records a Lesson Learned.</p>
+          <p class="muted">Listings the agent wasn't sure about wait here before students can see them. Add a short note and choose <strong>Resume (Mark Safe)</strong> or <strong>End (Confirm Scam)</strong>—your decision is saved as a Lesson Learned.</p>
           <div id="held-list" class="stack"></div>
         </div>
 
         <div class="admin-card">
           <h3>Lessons Learned</h3>
-          <p class="muted">Active lessons add caution on future runs. Switch any lesson off to forget it immediately.</p>
+          <p class="muted">Notes saved from past reviews that remind the agent to be extra careful on future searches. Turn any lesson off anytime to stop using it.</p>
           <div id="lessons-list" class="stack"></div>
         </div>
 
         <div class="admin-card">
-          <h3>Student-Reported Listing Mistakes</h3>
+          <h3>Student-Reported Listing Issues</h3>
+          <p class="muted">Problems students flagged using the 🚩 button on a listing card.</p>
           <div id="reports-list" class="stack"></div>
         </div>
       </div>
